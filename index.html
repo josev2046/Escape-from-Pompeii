@@ -206,7 +206,6 @@
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
-        const container = document.getElementById('canvasContainer');
 
         // Logical 8-bit low-res canvas dimensions (scaled crisply via CSS)
         const LOGICAL_WIDTH = 480;
@@ -415,11 +414,41 @@
                 this.ctx = null;
                 this.muted = false;
                 this.bgmTimer = null;
+                this.currentTrack = null;
                 this.step = 0;
-                // Urgent minor-key bassline (D minor / Phrygian tension)
+
+                // Gameplay Theme: "Flight Along Via Marina" (Fast D Phrygian / D Minor 8-bit chase)
+                this.playLead = [
+                    587.33, 0,      622.25, 587.33, 698.46, 0,      622.25, 587.33,
+                    523.25, 587.33, 622.25, 698.46, 783.99, 0,      698.46, 622.25,
+                    880.00, 0,      783.99, 698.46, 622.25, 698.46, 587.33, 0,
+                    523.25, 493.88, 523.25, 587.33, 440.00, 0,      587.33, 0
+                ];
+                this.playHarmony = [
+                    293.66, 349.23, 440.00, 349.23, 311.13, 392.00, 466.16, 392.00,
+                    261.63, 311.13, 392.00, 311.13, 349.23, 440.00, 523.25, 440.00,
+                    293.66, 349.23, 440.00, 349.23, 311.13, 392.00, 466.16, 392.00,
+                    220.00, 277.18, 329.63, 277.18, 293.66, 349.23, 440.00, 0
+                ];
                 this.bassNotes = [
-                    146.83, 146.83, 174.61, 146.83, 196.00, 174.61, 155.56, 146.83,
-                    130.81, 130.81, 155.56, 130.81, 174.61, 155.56, 146.83, 110.00
+                    146.83, 146.83, 293.66, 146.83, 155.56, 155.56, 311.13, 155.56,
+                    130.81, 130.81, 261.63, 130.81, 174.61, 174.61, 349.23, 174.61,
+                    146.83, 146.83, 293.66, 146.83, 155.56, 155.56, 311.13, 155.56,
+                    110.00, 110.00, 220.00, 110.00, 146.83, 220.00, 146.83, 0
+                ];
+
+                // Title Theme: "Shadows Over Pompeii" (Brooding ancient Dorian / Phrygian lament)
+                this.titleLead = [
+                    293.66, 0,      0,      349.23, 440.00, 0,      466.16, 440.00,
+                    392.00, 0,      349.23, 0,      311.13, 0,      293.66, 0,
+                    293.66, 0,      349.23, 440.00, 523.25, 0,      466.16, 440.00,
+                    392.00, 440.00, 349.23, 311.13, 293.66, 0,      0,      0
+                ];
+                this.titleBass = [
+                    73.42,  0,      146.83, 0,      73.42,  0,      146.83, 0,
+                    77.78,  0,      155.56, 0,      73.42,  0,      146.83, 0,
+                    65.41,  0,      130.81, 0,      87.31,  0,      174.61, 0,
+                    55.00,  0,      110.00, 0,      73.42,  0,      146.83, 0
                 ];
             }
 
@@ -429,7 +458,7 @@
                     this.ctx = new AudioContext();
                 }
                 if (this.ctx.state === 'suspended') {
-                    this.ctx.resume();
+                    this.ctx.resume().catch(() => {});
                 }
             }
 
@@ -437,14 +466,14 @@
                 this.muted = !this.muted;
                 if (this.muted) {
                     this.stopMusic();
-                } else if (gameState === 'PLAYING') {
-                    this.startMusic();
+                } else {
+                    this.startMusic(gameState === 'PLAYING' ? 'PLAYING' : 'TITLE');
                 }
                 return this.muted;
             }
 
             playTone(freq, type, duration, vol = 0.12, slideTo = null) {
-                if (this.muted || !this.ctx) return;
+                if (this.muted || !this.ctx || !freq || this.ctx.state !== 'running') return;
                 const now = this.ctx.currentTime;
                 const osc = this.ctx.createOscillator();
                 const gain = this.ctx.createGain();
@@ -463,8 +492,8 @@
             }
 
             playNoise(duration, vol = 0.18) {
-                if (this.muted || !this.ctx) return;
-                const bufferSize = this.ctx.sampleRate * duration;
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                const bufferSize = Math.floor(this.ctx.sampleRate * duration);
                 const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
                 const data = buffer.getChannelData(0);
                 for (let i = 0; i < bufferSize; i++) {
@@ -530,19 +559,43 @@
                 });
             }
 
-            startMusic() {
+            startMusic(track = 'PLAYING') {
                 if (this.muted) return;
+                this.init();
+                if (this.bgmTimer && this.currentTrack === track) return;
                 this.stopMusic();
+                this.currentTrack = track;
                 this.step = 0;
+
+                const tempoMs = track === 'TITLE' ? 230 : 145;
                 this.bgmTimer = setInterval(() => {
-                    if (gameState !== 'PLAYING' || this.muted) return;
-                    const freq = this.bassNotes[this.step % this.bassNotes.length];
-                    this.playTone(freq, 'triangle', 0.14, 0.09);
-                    if (this.step % 4 === 0) {
-                        this.playNoise(0.05, 0.04); // Subtle 8-bit hi-hat pulse
+                    if (this.muted) return;
+
+                    if (track === 'TITLE') {
+                        const i = this.step % this.titleLead.length;
+                        const lead = this.titleLead[i];
+                        const bass = this.titleBass[i];
+                        if (lead) this.playTone(lead, 'square', 0.28, 0.055);
+                        if (bass) this.playTone(bass, 'triangle', 0.26, 0.08);
+                        if (i % 16 === 0) this.playNoise(0.25, 0.04); // Distant volcanic rumble
+                    } else if (gameState === 'PLAYING') {
+                        const i = this.step % this.playLead.length;
+                        const lead = this.playLead[i];
+                        const harm = this.playHarmony[i];
+                        const bass = this.bassNotes[i];
+
+                        if (lead) this.playTone(lead, 'square', 0.12, 0.06);
+                        if (harm) this.playTone(harm, 'square', 0.09, 0.03);
+                        if (bass) this.playTone(bass, 'triangle', 0.13, 0.09);
+
+                        if (i % 4 === 0) {
+                            this.playNoise(0.05, 0.045);
+                        } else if (i % 2 === 1) {
+                            this.playNoise(0.025, 0.02);
+                        }
                     }
                     this.step++;
-                }, 160);
+                }, tempoMs);
             }
 
             stopMusic() {
@@ -550,6 +603,7 @@
                     clearInterval(this.bgmTimer);
                     this.bgmTimer = null;
                 }
+                this.currentTrack = null;
             }
         }
 
@@ -670,8 +724,19 @@
             audio.init();
             resetGame();
             gameState = 'PLAYING';
-            audio.startMusic();
+            audio.startMusic('PLAYING');
         }
+
+        // Start the brooding title soundtrack immediately on load, and unlock on first gesture if browser suspends autoplay
+        function tryStartTitleAudio() {
+            if (gameState === 'TITLE' && !audio.muted) {
+                audio.init();
+                audio.startMusic('TITLE');
+            }
+        }
+        window.addEventListener('pointerdown', tryStartTitleAudio);
+        window.addEventListener('keydown', tryStartTitleAudio);
+        window.addEventListener('touchstart', tryStartTitleAudio, { passive: true });
 
         // ==========================================
         // INPUT HANDLING (KEYBOARD & TOUCH)
@@ -1528,34 +1593,50 @@
             ctx.textAlign = 'center';
 
             if (gameState === 'TITLE') {
-                ctx.fillStyle = 'rgba(15, 6, 10, 0.76)';
-                ctx.fillRect(36, 38, LOGICAL_WIDTH - 72, LOGICAL_HEIGHT - 76);
+                ctx.fillStyle = 'rgba(15, 6, 10, 0.84)';
+                ctx.fillRect(22, 34, LOGICAL_WIDTH - 44, LOGICAL_HEIGHT - 68);
                 ctx.strokeStyle = '#ff9e2c';
                 ctx.lineWidth = 2;
-                ctx.strokeRect(36, 38, LOGICAL_WIDTH - 72, LOGICAL_HEIGHT - 76);
+                ctx.strokeRect(22, 34, LOGICAL_WIDTH - 44, LOGICAL_HEIGHT - 68);
 
                 ctx.fillStyle = '#ff9e2c';
-                ctx.font = '16px "Press Start 2P"';
-                ctx.fillText('ESCAPE FROM POMPEII', LOGICAL_WIDTH / 2, 74);
+                ctx.font = '15px "Press Start 2P"';
+                ctx.fillText('ESCAPE FROM POMPEII', LOGICAL_WIDTH / 2, 62);
 
                 ctx.fillStyle = '#ff5722';
-                ctx.font = '8px "Press Start 2P"';
-                ctx.fillText('AD 79 - MOUNT VESUVIUS ERUPTS!', LOGICAL_WIDTH / 2, 94);
+                ctx.font = '7px "Press Start 2P"';
+                ctx.fillText('24 AUGUST, AD 79 • BAY OF NAPLES', LOGICAL_WIDTH / 2, 78);
+
+                // Story Lore Box
+                ctx.fillStyle = 'rgba(42, 16, 22, 0.9)';
+                ctx.fillRect(36, 86, LOGICAL_WIDTH - 72, 66);
+                ctx.strokeStyle = '#7c4d3a';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(36, 86, LOGICAL_WIDTH - 72, 66);
 
                 ctx.fillStyle = '#f8e8c8';
-                ctx.font = '8px "Press Start 2P"';
-                ctx.fillText('USE ◄ / ► ARROWS TO DODGE & SPRINT', LOGICAL_WIDTH / 2, 122);
-                ctx.fillText('PRESS SPACEBAR TO JUMP OVER LAVA', LOGICAL_WIDTH / 2, 138);
+                ctx.font = '6.5px "Press Start 2P"';
+                ctx.fillText('AFTER CENTURIES OF SLEEP, MOUNT VESUVIUS', LOGICAL_WIDTH / 2, 101);
+                ctx.fillText('ERUPTS IN FIRE, ASH & VOLCANIC LIGHTNING!', LOGICAL_WIDTH / 2, 113);
+                ctx.fillText('AS MOLTEN ROCK RAINS UPON VIA MARINA,', LOGICAL_WIDTH / 2, 128);
+                ctx.fillText('SPRINT TO THE HARBOUR & BOARD THE TRIREME!', LOGICAL_WIDTH / 2, 140);
+
+                ctx.fillStyle = '#80d8ff';
+                ctx.font = '7px "Press Start 2P"';
+                ctx.fillText('◄ / ► ARROWS: DODGE   |   SPACE: JUMP', LOGICAL_WIDTH / 2, 170);
 
                 if (Math.floor(frameCount / 22) % 2 === 0) {
                     ctx.fillStyle = '#ffd54f';
-                    ctx.font = '10px "Press Start 2P"';
-                    ctx.fillText('PRESS SPACE OR TAP TO RUN', LOGICAL_WIDTH / 2, 174);
+                    ctx.font = '9px "Press Start 2P"';
+                    ctx.fillText('PRESS SPACE OR TAP TO RUN', LOGICAL_WIDTH / 2, 198);
                 }
 
                 ctx.fillStyle = '#c8a898';
                 ctx.font = '7px "Press Start 2P"';
-                ctx.fillText('CREATED BY DIEGO VELÁZQUEZ • 2026', LOGICAL_WIDTH / 2, 206);
+                const audioHint = (audio.ctx && audio.ctx.state === 'running' && !audio.muted)
+                    ? '♪ MUSIC PLAYING • CREATED BY DIEGO VELÁZQUEZ • 2026'
+                    : 'CLICK ANYWHERE FOR MUSIC • CREATED BY DIEGO VELÁZQUEZ • 2026';
+                ctx.fillText(audioHint, LOGICAL_WIDTH / 2, 224);
             } else if (gameState === 'GAMEOVER') {
                 ctx.fillStyle = 'rgba(20, 4, 6, 0.82)';
                 ctx.fillRect(46, 48, LOGICAL_WIDTH - 92, LOGICAL_HEIGHT - 96);
@@ -1638,6 +1719,7 @@
 
         window.onload = function () {
             resetGame();
+            tryStartTitleAudio();
             gameLoop();
         };
     </script>
