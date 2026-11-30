@@ -1,6 +1,6 @@
 # 🌋 Escape from Pompeii (8-Bit Arcade Prototype)
 
-A self-contained, retro 8-bit HTML5 Canvas arcade runner set during the catastrophic eruption of Mount Vesuvius in AD 79.
+A self-contained, retro 8-bit HTML5 Canvas arcade runner set during the catastrophic eruption of Mount Vesuvius in AD 79, as fathomed by my son.
 
 ---
 
