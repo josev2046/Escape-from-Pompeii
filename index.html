@@ -154,6 +154,14 @@
             box-shadow: 0 1px 0 #171e29;
         }
 
+        .credit-footer {
+            text-align: center;
+            font-size: 9px;
+            color: #c8a898;
+            letter-spacing: 0.5px;
+            padding-top: 2px;
+        }
+
         @media (min-width: 820px) {
             .touch-controls {
                 opacity: 0.85;
@@ -185,11 +193,14 @@
             </div>
             <button class="arcade-btn" id="btnJump" aria-label="Jump">JUMP ▲</button>
         </div>
+
+        <div class="credit-footer">© 2026 DIEGO VELÁZQUEZ</div>
     </div>
 
     <script>
         /**
          * ESCAPE FROM POMPEII - 8-BIT ARCADE PROTOTYPE
+         * Copyright (c) 2026 Jose Velazquez and Diego Velazquez
          * Self-contained HTML5 Canvas + Web Audio API Synthesizer
          */
 
@@ -1539,8 +1550,12 @@
                 if (Math.floor(frameCount / 22) % 2 === 0) {
                     ctx.fillStyle = '#ffd54f';
                     ctx.font = '10px "Press Start 2P"';
-                    ctx.fillText('PRESS SPACE OR TAP TO RUN', LOGICAL_WIDTH / 2, 182);
+                    ctx.fillText('PRESS SPACE OR TAP TO RUN', LOGICAL_WIDTH / 2, 174);
                 }
+
+                ctx.fillStyle = '#c8a898';
+                ctx.font = '7px "Press Start 2P"';
+                ctx.fillText('CREATED BY DIEGO VELÁZQUEZ • 2026', LOGICAL_WIDTH / 2, 206);
             } else if (gameState === 'GAMEOVER') {
                 ctx.fillStyle = 'rgba(20, 4, 6, 0.82)';
                 ctx.fillRect(46, 48, LOGICAL_WIDTH - 92, LOGICAL_HEIGHT - 96);
