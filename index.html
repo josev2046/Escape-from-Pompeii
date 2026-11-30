@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ESCAPE FROM POMPEII - 8-Bit Arcade Prototype</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #12090d;
+            color: #f8e8c8;
+            font-family: 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            padding: 12px;
+        }
+
+        .arcade-cabinet {
+            width: 100%;
+            max-width: 920px;
+            background: #24131a;
+            border: 4px solid #7c4d3a;
+            border-radius: 12px;
+            padding: 14px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85), inset 0 0 0 4px #14080d;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 4px 6px;
+        }
+
+        .header-buttons {
+            display: flex;
+            gap: 8px;
+        }
+
+        .game-title {
+            font-size: clamp(12px, 2.5vw, 18px);
+            color: #ff9e2c;
+            text-shadow: 2px 2px 0px #8f1d14;
+            letter-spacing: 1px;
+        }
+
+        .controls-hint {
+            font-size: 10px;
+            color: #c8a898;
+        }
+
+        .mute-btn {
+            background: #3d222c;
+            color: #ffd479;
+            border: 2px solid #9c6249;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #1a0b10;
+            transition: transform 0.05s;
+        }
+
+        .mute-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1a0b10;
+        }
+
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #1a0c12;
+            border: 4px solid #4a2824;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* CRT scanline overlay for authentic 8-bit feel */
+        .crt-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.22) 50%
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* Mobile / Touch Arcade Controls */
+        .touch-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 4px 2px;
+        }
+
+        .dpad-group {
+            display: flex;
+            gap: 12px;
+        }
+
+        .arcade-btn {
+            background: linear-gradient(180deg, #d9532f 0%, #9e2a1b 100%);
+            color: #fff3d6;
+            border: 3px solid #ffb347;
+            border-radius: 10px;
+            padding: 14px 20px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(11px, 2.2vw, 14px);
+            cursor: pointer;
+            box-shadow: 0 5px 0 #4d120b, 0 8px 14px rgba(0, 0, 0, 0.5);
+            touch-action: manipulation;
+            transition: transform 0.05s, box-shadow 0.05s;
+        }
+
+        .arcade-btn.dir-btn {
+            background: linear-gradient(180deg, #4b5d78 0%, #2c384a 100%);
+            border-color: #93b0d6;
+            box-shadow: 0 5px 0 #171e29, 0 8px 14px rgba(0, 0, 0, 0.5);
+            min-width: 68px;
+        }
+
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #171e29;
+        }
+
+        @media (min-width: 820px) {
+            .touch-controls {
+                opacity: 0.85;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="arcade-cabinet">
+        <div class="header-bar">
+            <div class="game-title">🌋 ESCAPE FROM POMPEII</div>
+            <div class="controls-hint">MOVE: ◄ / ► | JUMP: SPACE</div>
+            <div class="header-buttons">
+                <button id="crtBtn" class="mute-btn">📺 CRT: ON</button>
+                <button id="muteBtn" class="mute-btn">🔊 SFX: ON</button>
+            </div>
+        </div>
+
+        <div class="canvas-wrapper" id="canvasContainer">
+            <canvas id="gameCanvas"></canvas>
+            <div class="crt-overlay" id="crtOverlay"></div>
+        </div>
+
+        <div class="touch-controls">
+            <div class="dpad-group">
+                <button class="arcade-btn dir-btn" id="btnLeft" aria-label="Run Left">◄</button>
+                <button class="arcade-btn dir-btn" id="btnRight" aria-label="Run Right">►</button>
+            </div>
+            <button class="arcade-btn" id="btnJump" aria-label="Jump">JUMP ▲</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ESCAPE FROM POMPEII - 8-BIT ARCADE PROTOTYPE
+         * Self-contained HTML5 Canvas + Web Audio API Synthesizer
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+
+        // Logical 8-bit low-res canvas dimensions (scaled crisply via CSS)
+        const LOGICAL_WIDTH = 480;
+        const LOGICAL_HEIGHT = 270;
+        const GROUND_Y = 224;
+        const GOAL_DISTANCE = 3600; // Total distance in pixels to reach the Roman trireme at the port
+
+        // Configure canvas buffer resolution
+        function resizeCanvas() {
+            canvas.width = LOGICAL_WIDTH;
+            canvas.height = LOGICAL_HEIGHT;
+            ctx.imageSmoothingEnabled = false;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ==========================================
+        // PIXEL MATRIX SPRITE ENGINE
+        // ==========================================
+        const PALETTE = {
+            '.': null,
+            'K': '#160b0f', // Deep outline black
+            'S': '#e8a878', // Warm skin
+            's': '#b8764b', // Shaded skin
+            'W': '#f7f2e7', // Tunic white
+            'w': '#cfc4b0', // Tunic shadow
+            'R': '#d92b2b', // Roman crimson
+            'r': '#8f1616', // Deep crimson
+            'G': '#ffd541', // Gold trim / coin
+            'g': '#c78c14', // Gold shadow
+            'B': '#6b381e', // Leather brown
+            'H': '#362018', // Dark hair
+            'L': '#52b839', // Laurel green
+            'E': '#ff5722', // Ember / magma orange
+            'Y': '#fff176', // Bright yellow core
+            'M': '#5e4f4c', // Basalt rock mid
+            'm': '#382e2c', // Basalt rock dark
+            'l': '#8c7a76'  // Basalt rock highlight
+        };
+
+        function drawSpriteMatrix(matrix, x, y, flipX = false, scale = 1) {
+            const h = matrix.length;
+            const w = matrix[0].length;
+            ctx.save();
+            ctx.translate(Math.floor(x), Math.floor(y));
+            if (flipX) {
+                ctx.translate(w * scale, 0);
+                ctx.scale(-1, 1);
+            }
+            for (let row = 0; row < h; row++) {
+                const line = matrix[row];
+                for (let col = 0; col < w; col++) {
+                    const ch = line[col];
+                    const color = PALETTE[ch];
+                    if (color) {
+                        ctx.fillStyle = color;
+                        ctx.fillRect(col * scale, row * scale, scale, scale);
+                    }
+                }
+            }
+            ctx.restore();
+        }
+
+        // 16x26 Multi-Frame Roman Runner Sprites
+        const ROMAN_SPRITES = {
+            idle: [
+                "....HHHHHH......",
+                "...HHHHHHHH.....",
+                "...LLLLLLLL.....",
+                "..HSSSSSSSS.....",
+                "..HSSSSKSSK.....",
+                "...SSSSsSSS.....",
+                "....sSSSSs......",
+                "..rrWWWWWW......",
+                ".rrRWWWRWWSS....",
+                "rrRRWWWRWWSS....",
+                "rRRRWWWRWWs.....",
+                "rrRRGGGGGG......",
+                ".r.wWWWWWWw.....",
+                "...wWWWRWWw.....",
+                "....WWWWWW......",
+                "....ww..ww......",
+                "....SS..SS......",
+                "....sS..sS......",
+                "....SS..SS......",
+                "...BBB..BBB.....",
+                "..BBBB..BBBB...."
+            ],
+            run1: [
+                "....HHHHHH......",
+                "...HHHHHHHH.....",
+                "...LLLLLLLL.....",
+                "..HSSSSSSSS.....",
+                "..HSSSSKSSK.....",
+                "...SSSSsSSS.....",
+                "....sSSSSs......",
+                "rrrRWWWWWW......",
+                "rrRRWWWRWWSS....",
+                "rRRRWWWRWWSS....",
+                ".rrRGGGGGG......",
+                "...wWWWWWWw.....",
+                "..wWWWWRWWWw....",
+                ".wWWWW..WWWWw...",
+                "sSS.......sSS...",
+                "SS.........SS...",
+                "BBB.......BBB...",
+                "BBBB.....BBBB..."
+            ],
+            run2: [
+                ".....HHHHHH.....",
+                "....HHHHHHHH....",
+                "....LLLLLLLL....",
+                "...HSSSSSSSS....",
+                "...HSSSSKSSK....",
+                "....SSSSsSSS....",
+                ".....sSSSSs.....",
+                ".rrrRWWWWWW.....",
+                "rrRRRWWWRWW.....",
+                "rRRRRWWWRWWSS...",
+                ".rrRRGGGGGG.....",
+                "...wWWWWWWw.....",
+                "....WWWRWW......",
+                "....wWWWWw......",
+                ".....SSsS.......",
+                ".....sSSS.......",
+                "....BBBB........",
+                "...BBBBB........"
+            ],
+            run3: [
+                "....HHHHHH......",
+                "...HHHHHHHH.....",
+                "...LLLLLLLL.....",
+                "..HSSSSSSSS.....",
+                "..HSSSSKSSK.....",
+                "...SSSSsSSS.....",
+                "....sSSSSs......",
+                "rrrrWWWWWW......",
+                "rrRRWWWRWW......",
+                "rRRRWWWRWWSS....",
+                ".rrRGGGGGG......",
+                "...wWWWWWWw.....",
+                "..wWWWWRWWWw....",
+                "...wWW..WWw.....",
+                "....SS..SS......",
+                "...sSS..sSS.....",
+                "..BBBB..BBBB....",
+                ".BBBB....BBBB..."
+            ],
+            jump: [
+                "....HHHHHH..SS..",
+                "...HHHHHHHH.SS..",
+                "...LLLLLLLL.s...",
+                "..HSSSSSSSS.....",
+                "..HSSSSKSSK.....",
+                "...SSSSsSSS.....",
+                "rrrRWWWWWW......",
+                "rrRRWWWRWW......",
+                "rRRRWWWRWW......",
+                ".rrRGGGGGG......",
+                "...wWWWWWWw.....",
+                "..wWWWWRWWWw....",
+                ".sSS......sSS...",
+                "BBB........BBB..",
+                "BBBB......BBBB.."
+            ]
+        };
+
+        const COIN_SPRITES = [
+            [
+                "..GGGG..",
+                ".GYYYYG.",
+                "GYYggYYG",
+                "GYgGGgYG",
+                "GYgGGgYG",
+                "GYYggYYG",
+                ".GYYYYG.",
+                "..GGGG.."
+            ],
+            [
+                "...GG...",
+                "..GYYG..",
+                ".GYggYG.",
+                ".GYgGYG.",
+                ".GYgGYG.",
+                ".GYggYG.",
+                "..GYYG..",
+                "...GG..."
+            ],
+            [
+                "....G...",
+                "...GY...",
+                "...GY...",
+                "...GY...",
+                "...GY...",
+                "...GY...",
+                "...GY...",
+                "....G..."
+            ]
+        ];
+
+        // ==========================================
+        // 8-BIT WEB AUDIO CHIPTUNE SYNTHESIZER
+        // ==========================================
+        class ChiptuneAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.bgmTimer = null;
+                this.step = 0;
+                // Urgent minor-key bassline (D minor / Phrygian tension)
+                this.bassNotes = [
+                    146.83, 146.83, 174.61, 146.83, 196.00, 174.61, 155.56, 146.83,
+                    130.81, 130.81, 155.56, 130.81, 174.61, 155.56, 146.83, 110.00
+                ];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted) {
+                    this.stopMusic();
+                } else if (gameState === 'PLAYING') {
+                    this.startMusic();
+                }
+                return this.muted;
+            }
+
+            playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                }
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+
+            playNoise(duration, vol = 0.18) {
+                if (this.muted || !this.ctx) return;
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                // Lowpass filter for deep volcanic rumble / rock smash
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(420, this.ctx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(70, this.ctx.currentTime + duration);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            playJump() {
+                this.init();
+                this.playTone(180, 'square', 0.16, 0.12, 520);
+            }
+
+            playCoin() {
+                this.init();
+                this.playTone(987.77, 'square', 0.08, 0.11); // B5
+                setTimeout(() => this.playTone(1318.51, 'square', 0.18, 0.11), 65); // E6
+            }
+
+            playRockCrash() {
+                this.init();
+                this.playNoise(0.22, 0.15);
+            }
+
+            playHurt() {
+                this.init();
+                this.playNoise(0.35, 0.25);
+                this.playTone(220, 'sawtooth', 0.3, 0.18, 55);
+            }
+
+            playWin() {
+                this.init();
+                this.stopMusic();
+                const notes = [293.66, 369.99, 440.00, 587.33, 440.00, 587.33]; // D major fanfare
+                const times = [0, 0.12, 0.24, 0.36, 0.54, 0.68];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'square', 0.22, 0.15), times[idx] * 1000);
+                });
+            }
+
+            playGameOver() {
+                this.init();
+                this.stopMusic();
+                const notes = [293.66, 277.18, 261.63, 246.94, 146.83];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'sawtooth', 0.28, 0.15), idx * 180);
+                });
+            }
+
+            startMusic() {
+                if (this.muted) return;
+                this.stopMusic();
+                this.step = 0;
+                this.bgmTimer = setInterval(() => {
+                    if (gameState !== 'PLAYING' || this.muted) return;
+                    const freq = this.bassNotes[this.step % this.bassNotes.length];
+                    this.playTone(freq, 'triangle', 0.14, 0.09);
+                    if (this.step % 4 === 0) {
+                        this.playNoise(0.05, 0.04); // Subtle 8-bit hi-hat pulse
+                    }
+                    this.step++;
+                }, 160);
+            }
+
+            stopMusic() {
+                if (this.bgmTimer) {
+                    clearInterval(this.bgmTimer);
+                    this.bgmTimer = null;
+                }
+            }
+        }
+
+        const audio = new ChiptuneAudio();
+
+        // ==========================================
+        // GAME STATE & ENTITIES
+        // ==========================================
+        let gameState = 'TITLE'; // TITLE, PLAYING, WIN, GAMEOVER
+        let frameCount = 0;
+        let screenShake = 0;
+        let worldDistance = 0; // How far the Roman has progressed towards the port
+        let score = 0;
+        let spawnTimer = 0;
+        let lavaTimer = 0;
+        let eruptionFlash = 0;
+        let lightningTimer = 0;
+
+        const keys = {
+            left: false,
+            right: false,
+            jump: false,
+            jumpPressedBuffer: 0 // Jump input buffer frames
+        };
+
+        // Roman Citizen Player
+        const player = {
+            x: 96,
+            y: GROUND_Y - 22,
+            w: 16,
+            h: 22,
+            vx: 0,
+            vy: 0,
+            accel: 0.48,
+            friction: 0.78,
+            maxSpeed: 2.8,
+            jumpForce: -7.1,
+            gravity: 0.34,
+            grounded: true,
+            coyoteTimer: 0,
+            facing: 1, // 1 = right (towards port), -1 = left
+            hp: 3,
+            maxHp: 3,
+            invulnTimer: 0,
+            animFrame: 0
+        };
+
+        let fallingHazards = []; // Rocks & fireballs dropping from Vesuvius
+        let groundHazards = [];  // Rolling magma rocks & lava puddles
+        let collectibles = [];   // Golden Roman denarii coins
+        let particles = [];      // Ash, sparks, rock debris
+        let bgLandmarks = [];    // Roman villas, columns, torches scrolling in midground
+
+        // Pre-populate Roman architectural ruins, villas, and denarii along the road
+        function initScenery() {
+            bgLandmarks = [];
+            collectibles = [];
+            const landmarkTypes = ['villa', 'arch', 'column', 'brazier', 'statue'];
+
+            for (let d = 160; d < GOAL_DISTANCE - 220; d += 175) {
+                const dist = d + Math.random() * 50;
+                bgLandmarks.push({
+                    dist: dist,
+                    type: landmarkTypes[Math.floor(Math.random() * landmarkTypes.length)],
+                    broken: Math.random() > 0.55
+                });
+
+                // Place arcs of 3 golden Roman denarii coins between landmarks
+                if (Math.random() > 0.28) {
+                    const baseCoinDist = dist + 75;
+                    for (let c = 0; c < 3; c++) {
+                        collectibles.push({
+                            dist: baseCoinDist + c * 22,
+                            y: GROUND_Y - 24 - (c === 1 ? 16 : 4),
+                            collected: false
+                        });
+                    }
+                }
+            }
+        }
+
+        function resetGame() {
+            worldDistance = 0;
+            score = 0;
+            player.x = 96;
+            player.y = GROUND_Y - player.h;
+            player.vx = 0;
+            player.vy = 0;
+            player.grounded = true;
+            player.coyoteTimer = 0;
+            player.facing = 1;
+            player.hp = 3;
+            player.invulnTimer = 0;
+            fallingHazards = [];
+            groundHazards = [];
+            particles = [];
+            spawnTimer = 42;
+            lavaTimer = 105;
+            screenShake = 0;
+            initScenery();
+
+            // Seed initial ash particles
+            for (let i = 0; i < 45; i++) {
+                particles.push({
+                    x: Math.random() * LOGICAL_WIDTH,
+                    y: Math.random() * GROUND_Y,
+                    vx: -0.4 - Math.random() * 0.8,
+                    vy: 0.5 + Math.random() * 0.9,
+                    size: Math.random() > 0.7 ? 2 : 1,
+                    color: Math.random() > 0.3 ? '#a89f9c' : '#ff7b29',
+                    type: 'ash',
+                    life: 9999
+                });
+            }
+        }
+
+        function startGame() {
+            audio.init();
+            resetGame();
+            gameState = 'PLAYING';
+            audio.startMusic();
+        }
+
+        // ==========================================
+        // INPUT HANDLING (KEYBOARD & TOUCH)
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                e.preventDefault();
+                keys.left = true;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                e.preventDefault();
+                keys.right = true;
+            }
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                e.preventDefault();
+                if (gameState === 'TITLE' || gameState === 'WIN' || gameState === 'GAMEOVER') {
+                    startGame();
+                } else {
+                    if (!keys.jump) {
+                        keys.jumpPressedBuffer = 8; // Buffer jump slightly before landing
+                    }
+                    keys.jump = true;
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+        });
+
+        // Canvas click/tap to start or restart
+        canvas.addEventListener('click', () => {
+            if (gameState !== 'PLAYING') {
+                startGame();
+            }
+        });
+
+        // Mobile Touch Controls
+        function bindTouchButton(btnId, keyName, isAction = false) {
+            const btn = document.getElementById(btnId);
+            const press = (e) => {
+                e.preventDefault();
+                btn.classList.add('pressed');
+                if (isAction && gameState !== 'PLAYING') {
+                    startGame();
+                    return;
+                }
+                if (isAction && !keys.jump) {
+                    keys.jumpPressedBuffer = 8;
+                }
+                keys[keyName] = true;
+            };
+            const release = (e) => {
+                e.preventDefault();
+                btn.classList.remove('pressed');
+                keys[keyName] = false;
+            };
+            btn.addEventListener('touchstart', press, { passive: false });
+            btn.addEventListener('touchend', release, { passive: false });
+            btn.addEventListener('mousedown', press);
+            btn.addEventListener('mouseup', release);
+            btn.addEventListener('mouseleave', release);
+        }
+
+        bindTouchButton('btnLeft', 'left');
+        bindTouchButton('btnRight', 'right');
+        bindTouchButton('btnJump', 'jump', true);
+
+        document.getElementById('muteBtn').addEventListener('click', (e) => {
+            audio.init();
+            const isMuted = audio.toggleMute();
+            e.target.textContent = isMuted ? '🔇 SFX: OFF' : '🔊 SFX: ON';
+        });
+
+        document.getElementById('crtBtn').addEventListener('click', (e) => {
+            const overlay = document.getElementById('crtOverlay');
+            const isHidden = overlay.style.display === 'none';
+            overlay.style.display = isHidden ? 'block' : 'none';
+            e.target.textContent = isHidden ? '📺 CRT: ON' : '📺 CRT: OFF';
+        });
+
+        // ==========================================
+        // PARTICLE & HAZARD SPAWNERS
+        // ==========================================
+        function spawnExplosion(x, y, color1, color2, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 1 + Math.random() * 3.2;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd - 1.5,
+                    size: Math.random() > 0.5 ? 3 : 2,
+                    color: Math.random() > 0.45 ? color1 : color2,
+                    type: 'debris',
+                    life: 24 + Math.floor(Math.random() * 16)
+                });
+            }
+        }
+
+        function spawnFallingHazard() {
+            // Difficulty scales smoothly with distance towards the port
+            const progressRatio = Math.min(1, worldDistance / GOAL_DISTANCE);
+            const isFireball = Math.random() < (0.35 + progressRatio * 0.25);
+            const radius = isFireball ? 7 : (8 + Math.floor(Math.random() * 4));
+
+            // Target X near the player's path so dodging feels active and fair
+            const leadOffset = (Math.random() * 240) - 40;
+            const targetX = Math.max(24, Math.min(LOGICAL_WIDTH - 30, player.x + leadOffset));
+
+            fallingHazards.push({
+                x: targetX + (Math.random() * 40 - 20),
+                y: -20,
+                targetX: targetX,
+                radius: radius,
+                vy: (isFireball ? 2.6 : 2.1) + progressRatio * 1.1,
+                isFireball: isFireball,
+                rotation: 0
+            });
+        }
+
+        function spawnGroundHazard() {
+            const isRollingBoulder = Math.random() > 0.45;
+            groundHazards.push({
+                x: LOGICAL_WIDTH + 20,
+                y: isRollingBoulder ? GROUND_Y - 12 : GROUND_Y - 4,
+                w: isRollingBoulder ? 13 : 24,
+                h: isRollingBoulder ? 12 : 5,
+                vx: isRollingBoulder ? -2.9 : -1.8, // Rolls against player or moves with road
+                type: isRollingBoulder ? 'boulder' : 'lavaPool',
+                rot: 0
+            });
+        }
+
+        function damagePlayer() {
+            if (player.invulnTimer > 0) return;
+            player.hp--;
+            player.invulnTimer = 75;
+            screenShake = 12;
+            audio.playHurt();
+            spawnExplosion(player.x + player.w / 2, player.y + player.h / 2, '#ff3b1f', '#ffd479', 16);
+
+            if (player.hp <= 0) {
+                gameState = 'GAMEOVER';
+                audio.playGameOver();
+            }
+        }
+
+        // ==========================================
+        // MAIN UPDATE LOOP
+        // ==========================================
+        function update() {
+            frameCount++;
+
+            if (screenShake > 0) screenShake--;
+            if (eruptionFlash > 0) eruptionFlash--;
+            if (lightningTimer > 0) lightningTimer--;
+
+            // Periodic background volcanic eruption pulse & volcanic lightning
+            if (frameCount % 180 === 0) {
+                eruptionFlash = 16;
+                if (Math.random() > 0.35) lightningTimer = 9;
+                // Eject lava sparks from Vesuvius crater
+                for (let i = 0; i < 18; i++) {
+                    particles.push({
+                        x: 112 + (Math.random() * 20 - 10),
+                        y: 78,
+                        vx: (Math.random() - 0.35) * 3.1,
+                        vy: -2.4 - Math.random() * 2.8,
+                        size: 2,
+                        color: Math.random() > 0.35 ? '#ff4500' : '#ffea00',
+                        type: 'spark',
+                        life: 60
+                    });
+                }
+            }
+
+            // Update ambient ash and debris particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.type === 'ash') {
+                    p.x += Math.sin(frameCount * 0.04 + i) * 0.25;
+                    if (p.y > GROUND_Y) {
+                        p.y = -4;
+                        p.x = Math.random() * LOGICAL_WIDTH;
+                    }
+                    if (p.x < 0) p.x = LOGICAL_WIDTH;
+                    if (p.x > LOGICAL_WIDTH) p.x = 0;
+                } else {
+                    p.vy += 0.12; // Gravity on sparks & debris
+                    p.life--;
+                    if (p.life <= 0 || p.y > GROUND_Y + 4) {
+                        particles.splice(i, 1);
+                    }
+                }
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            if (player.invulnTimer > 0) player.invulnTimer--;
+            if (keys.jumpPressedBuffer > 0) keys.jumpPressedBuffer--;
+
+            // Smooth horizontal acceleration with Left / Right Arrows (or A/D)
+            let moveDir = 0;
+            if (keys.left) moveDir -= 1;
+            if (keys.right) moveDir += 1;
+
+            if (moveDir !== 0) {
+                player.facing = moveDir;
+                player.vx += moveDir * player.accel;
+                if (Math.abs(player.vx) > player.maxSpeed) {
+                    player.vx = moveDir * player.maxSpeed;
+                }
+                player.animFrame += 0.16 + Math.abs(player.vx) * 0.06;
+            } else {
+                player.vx *= player.friction;
+                if (Math.abs(player.vx) < 0.12) player.vx = 0;
+                player.animFrame += 0.12; // Gentle jog animation as Pompeii crumbles behind
+            }
+
+            // Constant forward urgency towards the port + player horizontal control across the screen
+            const baseScroll = 0.75;
+            let roadAdvance = baseScroll;
+
+            if (player.vx > 0) {
+                // Moving right moves player across the screen up to x=220, then scrolls the world faster
+                if (player.x < 220) {
+                    player.x += player.vx;
+                    roadAdvance = baseScroll + player.vx * 0.35;
+                } else {
+                    roadAdvance = baseScroll + player.vx;
+                }
+            } else if (player.vx < 0) {
+                // Moving left weaves back across the screen to dodge incoming boulders
+                player.x = Math.max(20, player.x + player.vx);
+                roadAdvance = baseScroll * 0.5;
+            }
+
+            worldDistance += roadAdvance;
+            if (frameCount % 6 === 0) score += 1;
+
+            // Check if player reached the port & Roman trireme!
+            if (worldDistance >= GOAL_DISTANCE) {
+                worldDistance = GOAL_DISTANCE;
+                player.facing = 1;
+                // Walk onto the boarding gangplank
+                if (player.x < 350) {
+                    player.x += 2.3;
+                    player.animFrame += 0.25;
+                } else {
+                    score += player.hp * 250; // Survival health bonus
+                    gameState = 'WIN';
+                    audio.playWin();
+                }
+                return;
+            }
+
+            // Coyote time & buffered Spacebar jumping
+            if (player.grounded) {
+                player.coyoteTimer = 6;
+            } else if (player.coyoteTimer > 0) {
+                player.coyoteTimer--;
+            }
+
+            if (keys.jumpPressedBuffer > 0 && player.coyoteTimer > 0) {
+                player.vy = player.jumpForce;
+                player.grounded = false;
+                player.coyoteTimer = 0;
+                keys.jumpPressedBuffer = 0;
+                audio.playJump();
+            }
+
+            // Variable jump height if Spacebar is released early
+            if (!keys.jump && player.vy < -2.6) {
+                player.vy *= 0.82;
+            }
+
+            // Apply vertical physics
+            player.vy += player.gravity;
+            player.y += player.vy;
+
+            if (player.y >= GROUND_Y - player.h) {
+                player.y = GROUND_Y - player.h;
+                player.vy = 0;
+                player.grounded = true;
+            }
+
+            // Collect golden Roman denarii coins
+            collectibles.forEach(c => {
+                if (c.collected) return;
+                const coinScreenX = Math.floor(c.dist - worldDistance + 140);
+                if (
+                    player.x + player.w > coinScreenX &&
+                    player.x < coinScreenX + 8 &&
+                    player.y + player.h > c.y &&
+                    player.y < c.y + 8
+                ) {
+                    c.collected = true;
+                    score += 100;
+                    audio.playCoin();
+                    spawnExplosion(coinScreenX + 4, c.y + 4, '#ffd541', '#fff59d', 8);
+                }
+            });
+
+            // Spawn falling rocks/fireballs from Mount Vesuvius (stop spawning right at the ship)
+            const distRemaining = GOAL_DISTANCE - worldDistance;
+            if (distRemaining > 260) {
+                spawnTimer--;
+                if (spawnTimer <= 0) {
+                    spawnFallingHazard();
+                    const progress = worldDistance / GOAL_DISTANCE;
+                    spawnTimer = Math.max(22, Math.floor(54 - progress * 26 + Math.random() * 18));
+                }
+
+                lavaTimer--;
+                if (lavaTimer <= 0) {
+                    spawnGroundHazard();
+                    lavaTimer = 115 + Math.floor(Math.random() * 75);
+                }
+            }
+
+            // Update falling hazards
+            for (let i = fallingHazards.length - 1; i >= 0; i--) {
+                const h = fallingHazards[i];
+                h.y += h.vy;
+                // Gently drift horizontally toward targetX
+                h.x += (h.targetX - h.x) * 0.03;
+                h.rotation += 0.08;
+
+                // Trail particles for fireballs
+                if (h.isFireball && frameCount % 3 === 0) {
+                    particles.push({
+                        x: h.x + (Math.random() * 6 - 3),
+                        y: h.y - 4,
+                        vx: (Math.random() - 0.5) * 0.6,
+                        vy: -0.8,
+                        size: 2,
+                        color: Math.random() > 0.5 ? '#ff5500' : '#ffdd44',
+                        type: 'spark',
+                        life: 14
+                    });
+                }
+
+                // Check collision with Roman player (forgiving inner hitbox)
+                const px = player.x + 3;
+                const py = player.y + 3;
+                const pw = player.w - 6;
+                const ph = player.h - 4;
+
+                if (
+                    h.x + h.radius - 2 > px &&
+                    h.x - h.radius + 2 < px + pw &&
+                    h.y + h.radius - 2 > py &&
+                    h.y - h.radius + 2 < py + ph
+                ) {
+                    damagePlayer();
+                    fallingHazards.splice(i, 1);
+                    continue;
+                }
+
+                // Impact with cobblestone road
+                if (h.y + h.radius >= GROUND_Y) {
+                    audio.playRockCrash();
+                    screenShake = Math.max(screenShake, 4);
+                    spawnExplosion(
+                        h.x,
+                        GROUND_Y - 2,
+                        h.isFireball ? '#ff4500' : '#8c7b75',
+                        h.isFireball ? '#ffd447' : '#4a3f3d',
+                        10
+                    );
+                    fallingHazards.splice(i, 1);
+                }
+            }
+
+            // Update ground hazards (rolling boulders & lava pools)
+            for (let i = groundHazards.length - 1; i >= 0; i--) {
+                const g = groundHazards[i];
+                if (g.type === 'boulder') {
+                    g.x += g.vx - roadAdvance * 0.45;
+                    g.rot -= 0.14;
+                } else {
+                    g.x -= roadAdvance;
+                }
+
+                // Collision with player
+                const px = player.x + 3;
+                const py = player.y + 4;
+                const pw = player.w - 6;
+                const ph = player.h - 4;
+
+                if (
+                    g.x + g.w - 2 > px &&
+                    g.x + 2 < px + pw &&
+                    g.y + g.h > py &&
+                    g.y + 2 < py + ph
+                ) {
+                    damagePlayer();
+                    if (g.type === 'boulder') {
+                        spawnExplosion(g.x + 6, g.y + 6, '#9e8c84', '#ff5722', 10);
+                        groundHazards.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                if (g.x + g.w < -30) {
+                    groundHazards.splice(i, 1);
+                }
+            }
+        }
+
+        // ==========================================
+        // 8-BIT PIXEL RENDERING FUNCTIONS
+        // ==========================================
+        function drawSkyAndVesuvius() {
+            // Dramatic 8-bit volcanic sunset/ash sky bands with pixel dithering transitions
+            const bands = [
+                { y: 0, h: 42, color: '#170917', next: '#361022' },
+                { y: 42, h: 44, color: '#361022', next: '#691b25' },
+                { y: 86, h: 46, color: '#691b25', next: '#a33122' },
+                { y: 132, h: 46, color: '#a33122', next: '#d95826' },
+                { y: 178, h: 46, color: '#d95826', next: '#f28530' }
+            ];
+            bands.forEach(b => {
+                ctx.fillStyle = b.color;
+                ctx.fillRect(0, b.y, LOGICAL_WIDTH, b.h);
+                // 8-bit checkerboard dithering strip at band seams
+                ctx.fillStyle = b.next;
+                for (let dx = 0; dx < LOGICAL_WIDTH; dx += 4) {
+                    ctx.fillRect(dx, b.y + b.h - 2, 2, 2);
+                    ctx.fillRect(dx + 2, b.y + b.h - 4, 2, 2);
+                }
+            });
+
+            // Eruption sky flash glow
+            if (eruptionFlash > 0) {
+                ctx.fillStyle = `rgba(255, 190, 60, ${eruptionFlash * 0.022})`;
+                ctx.fillRect(0, 0, LOGICAL_WIDTH, GROUND_Y);
+            }
+
+            // Parallax offset for Mount Vesuvius (slowly recedes as you near the port)
+            const vx = 116 - Math.floor(worldDistance * 0.016);
+
+            // Billowing Multi-Layered 8-Bit Ash Plume from the crater
+            const plumePulse = Math.sin(frameCount * 0.06) * 3;
+            ctx.fillStyle = '#241b21';
+            ctx.fillRect(vx - 22, 40 + plumePulse, 44, 40);
+            ctx.fillRect(vx - 42, 22 - plumePulse, 84, 28);
+            ctx.fillRect(vx - 68, 4 + plumePulse, 148, 24);
+            ctx.fillRect(vx - 28, 0, 210, 14);
+
+            // Mid-tone ash highlights
+            ctx.fillStyle = '#45373f';
+            ctx.fillRect(vx - 32, 24 - plumePulse, 30, 14);
+            ctx.fillRect(vx - 54, 8 + plumePulse, 56, 10);
+            ctx.fillRect(vx + 18, 3, 95, 9);
+
+            // Volcanic lightning bolt inside the ash column
+            if (lightningTimer > 0 && lightningTimer % 3 !== 0) {
+                ctx.fillStyle = '#e0f7fa';
+                ctx.fillRect(vx - 18, 26, 2, 12);
+                ctx.fillRect(vx - 22, 36, 6, 2);
+                ctx.fillRect(vx - 22, 38, 2, 14);
+                ctx.fillRect(vx + 12, 18, 2, 10);
+                ctx.fillRect(vx + 14, 26, 4, 2);
+                ctx.fillRect(vx + 16, 28, 2, 12);
+            }
+
+            // Glowing magma underbelly & lava fountain at the crater
+            ctx.fillStyle = '#ff4500';
+            ctx.fillRect(vx - 16, 64, 32, 14);
+            ctx.fillStyle = '#ffca28';
+            ctx.fillRect(vx - 10, 68, 20, 10);
+
+            // Mount Vesuvius Silhouette (classic twin-peaked Somma-Vesuvius profile)
+            ctx.fillStyle = '#1c0e16';
+            ctx.beginPath();
+            ctx.moveTo(vx - 175, GROUND_Y);
+            ctx.lineTo(vx - 62, 114);
+            ctx.lineTo(vx - 42, 124); // Monte Somma ridge
+            ctx.lineTo(vx - 18, 76);  // Crater left lip
+            ctx.lineTo(vx + 16, 76);  // Crater right lip
+            ctx.lineTo(vx + 145, GROUND_Y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Ridge highlight on volcano flank
+            ctx.fillStyle = '#331924';
+            ctx.beginPath();
+            ctx.moveTo(vx + 16, 76);
+            ctx.lineTo(vx + 145, GROUND_Y);
+            ctx.lineTo(vx + 95, GROUND_Y);
+            ctx.lineTo(vx + 6, 84);
+            ctx.closePath();
+            ctx.fill();
+
+            // Animated pixel lava rivers flowing down Vesuvius slopes
+            const lavaFlicker = Math.floor(frameCount / 6) % 2 === 0;
+            ctx.fillStyle = lavaFlicker ? '#ff3d00' : '#ff7b00';
+            ctx.fillRect(vx - 6, 76, 10, 18);
+            ctx.fillRect(vx - 12, 94, 12, 18);
+            ctx.fillRect(vx - 20, 112, 14, 22);
+            ctx.fillRect(vx - 28, 134, 16, 24);
+            ctx.fillRect(vx - 38, 158, 18, 28);
+
+            // Secondary right lava stream
+            ctx.fillRect(vx + 6, 78, 6, 20);
+            ctx.fillRect(vx + 12, 98, 8, 24);
+            ctx.fillRect(vx + 22, 122, 10, 26);
+
+            // Bright yellow molten core pixels
+            ctx.fillStyle = '#ffe600';
+            ctx.fillRect(vx - 3, 78, 4, 16);
+            ctx.fillRect(vx - 8, 96, 4, 16);
+            ctx.fillRect(vx - 15, 114, 4, 18);
+        }
+
+        function drawCityAndPort() {
+            // Distant Roman cityscape & cypress tree silhouettes in Pompeii
+            ctx.fillStyle = '#38151f';
+            const cityShift = Math.floor(worldDistance * 0.25) % 180;
+            for (let x = -cityShift; x < LOGICAL_WIDTH + 90; x += 90) {
+                // Villa block
+                ctx.fillRect(x, 184, 34, 40);
+                ctx.fillRect(x + 42, 194, 28, 30);
+                // Classical pediment triangle
+                ctx.beginPath();
+                ctx.moveTo(x - 2, 184);
+                ctx.lineTo(x + 17, 172);
+                ctx.lineTo(x + 36, 184);
+                ctx.fill();
+                // Tall Italian Cypress tree silhouette
+                ctx.fillRect(x + 76, 174, 6, 50);
+                ctx.fillRect(x + 78, 168, 2, 6);
+            }
+
+            // Midground Roman Villas, Aqueduct Arches, Braziers, Statues & Columns along Via Marina
+            bgLandmarks.forEach(item => {
+                const screenX = Math.floor(item.dist - worldDistance + 140);
+                if (screenX > -70 && screenX < LOGICAL_WIDTH + 70) {
+                    if (item.type === 'column') {
+                        const colH = item.broken ? 28 : 48;
+                        ctx.fillStyle = '#734943';
+                        ctx.fillRect(screenX, GROUND_Y - colH, 8, colH);
+                        ctx.fillStyle = '#9c6b63';
+                        ctx.fillRect(screenX + 2, GROUND_Y - colH, 2, colH); // Fluted highlight
+                        ctx.fillRect(screenX - 2, GROUND_Y - 4, 12, 4);
+                        if (!item.broken) {
+                            ctx.fillRect(screenX - 2, GROUND_Y - colH, 12, 4);
+                        }
+                    } else if (item.type === 'arch') {
+                        // Aqueduct / Triumphal Arch
+                        ctx.fillStyle = '#693d38';
+                        ctx.fillRect(screenX, GROUND_Y - 46, 8, 46);
+                        ctx.fillRect(screenX + 28, GROUND_Y - 46, 8, 46);
+                        ctx.fillRect(screenX - 2, GROUND_Y - 52, 40, 8);
+                        ctx.fillStyle = '#96615a';
+                        ctx.fillRect(screenX - 2, GROUND_Y - 52, 40, 2);
+                    } else if (item.type === 'villa') {
+                        // Terracotta-roofed Pompeian Domus
+                        ctx.fillStyle = '#7d4d42';
+                        ctx.fillRect(screenX, GROUND_Y - 34, 46, 34);
+                        // Terracotta tiled roof
+                        ctx.fillStyle = '#b8432e';
+                        ctx.beginPath();
+                        ctx.moveTo(screenX - 4, GROUND_Y - 34);
+                        ctx.lineTo(screenX + 23, GROUND_Y - 46);
+                        ctx.lineTo(screenX + 50, GROUND_Y - 34);
+                        ctx.fill();
+                        // Dark doorway & window
+                        ctx.fillStyle = '#241013';
+                        ctx.fillRect(screenX + 18, GROUND_Y - 18, 10, 18);
+                        ctx.fillRect(screenX + 6, GROUND_Y - 24, 6, 8);
+                        ctx.fillRect(screenX + 34, GROUND_Y - 24, 6, 8);
+                    } else if (item.type === 'brazier') {
+                        // Burning Roman street brazier
+                        ctx.fillStyle = '#4d3735';
+                        ctx.fillRect(screenX + 2, GROUND_Y - 16, 4, 16);
+                        ctx.fillRect(screenX, GROUND_Y - 18, 8, 3);
+                        const flameH = 5 + (Math.floor(frameCount / 4) % 3);
+                        ctx.fillStyle = '#ff5722';
+                        ctx.fillRect(screenX + 1, GROUND_Y - 18 - flameH, 6, flameH);
+                        ctx.fillStyle = '#ffd541';
+                        ctx.fillRect(screenX + 2, GROUND_Y - 18 - flameH + 2, 4, flameH - 2);
+                    } else if (item.type === 'statue') {
+                        // Marble pedestal & Roman bust/statue
+                        ctx.fillStyle = '#877673';
+                        ctx.fillRect(screenX, GROUND_Y - 14, 12, 14);
+                        ctx.fillStyle = '#cfc2bf';
+                        ctx.fillRect(screenX + 3, GROUND_Y - 28, 6, 14);
+                        ctx.fillRect(screenX + 4, GROUND_Y - 33, 4, 4);
+                    }
+                }
+            });
+
+            // Collectibles (Spinning Golden Denarii)
+            const coinFrame = Math.floor(frameCount / 6) % COIN_SPRITES.length;
+            collectibles.forEach(c => {
+                if (c.collected) return;
+                const coinScreenX = Math.floor(c.dist - worldDistance + 140);
+                if (coinScreenX > -16 && coinScreenX < LOGICAL_WIDTH + 16) {
+                    const bob = Math.sin(frameCount * 0.1 + c.dist) * 2;
+                    drawSpriteMatrix(COIN_SPRITES[coinFrame], coinScreenX, c.y + bob);
+                }
+            });
+
+            // Sea & Port at the end of the run (visible in final 560px)
+            const distToGoal = GOAL_DISTANCE - worldDistance;
+            if (distToGoal < 560) {
+                const portScreenX = Math.floor(140 + distToGoal + 10);
+
+                // Bay of Naples deep water
+                ctx.fillStyle = '#103754';
+                ctx.fillRect(portScreenX + 35, GROUND_Y - 6, LOGICAL_WIDTH, 52);
+                // Animated 8-bit ocean waves
+                ctx.fillStyle = '#2b82b5';
+                const waveShift = Math.floor(frameCount / 10) % 16;
+                for (let wx = portScreenX + 40; wx < LOGICAL_WIDTH + 20; wx += 24) {
+                    ctx.fillRect(wx - waveShift, GROUND_Y - 4, 12, 3);
+                }
+
+                // Stone Harbor Pier & Wooden Pilings
+                ctx.fillStyle = '#786962';
+                ctx.fillRect(portScreenX - 10, GROUND_Y - 4, 65, 50);
+                ctx.fillStyle = '#a39289';
+                ctx.fillRect(portScreenX - 10, GROUND_Y - 4, 65, 4);
+                ctx.fillStyle = '#4a2c18';
+                ctx.fillRect(portScreenX + 46, GROUND_Y - 12, 5, 16); // Mooring bollard
+
+                // Roman Trireme Galley Ship waiting to escape!
+                const shipX = portScreenX + 54;
+                const shipBob = Math.sin(frameCount * 0.08) * 2;
+                const shipY = GROUND_Y - 13 + shipBob;
+
+                // Wooden Hull + Bronze Naval Ram
+                ctx.fillStyle = '#6e351c';
+                ctx.beginPath();
+                ctx.moveTo(shipX, shipY);
+                ctx.lineTo(shipX + 102, shipY);
+                ctx.lineTo(shipX + 88, shipY + 19);
+                ctx.lineTo(shipX + 14, shipY + 19);
+                ctx.closePath();
+                ctx.fill();
+
+                // Gold Roman trim, curved stern & bronze ram
+                ctx.fillStyle = '#f5b027';
+                ctx.fillRect(shipX + 4, shipY + 2, 92, 3);
+                ctx.fillRect(shipX - 4, shipY - 12, 6, 14);
+                ctx.fillRect(shipX + 96, shipY - 15, 6, 17);
+                ctx.fillRect(shipX - 8, shipY + 12, 12, 5); // Bronze prow ram
+
+                // Animated Rowing Oars
+                const oarSwing = Math.sin(frameCount * 0.14) * 3;
+                ctx.fillStyle = '#c4834b';
+                for (let ox = 20; ox <= 76; ox += 14) {
+                    ctx.fillRect(shipX + ox + oarSwing, shipY + 10, 2, 14);
+                }
+
+                // Mast & Square Roman Sail with Crimson Stripe
+                ctx.fillStyle = '#421e0e';
+                ctx.fillRect(shipX + 46, shipY - 52, 4, 52);
+
+                ctx.fillStyle = '#f5ebd6';
+                ctx.fillRect(shipX + 20, shipY - 46, 56, 32);
+                ctx.fillStyle = '#b8251e';
+                ctx.fillRect(shipX + 20, shipY - 33, 56, 6);
+
+                // Wooden boarding gangplank
+                ctx.fillStyle = '#9c5a2b';
+                ctx.fillRect(portScreenX + 34, GROUND_Y - 6, 28, 4);
+
+                // "PORT" Banner Sign
+                ctx.fillStyle = '#ffd447';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText('PORT →', portScreenX - 18, GROUND_Y - 22);
+            }
+
+            // Cobblestone Roman Road (Via Romana)
+            ctx.fillStyle = '#362c2e';
+            ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, LOGICAL_HEIGHT - GROUND_Y);
+
+            // Top curb highlight
+            ctx.fillStyle = '#756367';
+            ctx.fillRect(0, GROUND_Y, LOGICAL_WIDTH, 3);
+
+            // Scrolling basalt flagstones
+            const stoneOffset = Math.floor(worldDistance) % 24;
+            ctx.fillStyle = '#4f4144';
+            for (let sx = -stoneOffset; sx < LOGICAL_WIDTH + 24; sx += 24) {
+                ctx.fillRect(sx + 2, GROUND_Y + 6, 18, 6);
+                ctx.fillRect(sx + 10, GROUND_Y + 16, 18, 6);
+                ctx.fillRect(sx + 4, GROUND_Y + 26, 18, 6);
+            }
+        }
+
+        function drawRomanPlayer() {
+            // Blink when invulnerable after taking damage
+            if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 4) % 2 === 0) {
+                return;
+            }
+
+            const x = Math.floor(player.x);
+            const y = Math.floor(player.y);
+            const flipX = player.facing === -1;
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.fillRect(x + 2, GROUND_Y - 1, 12, 3);
+
+            // Choose pixel sprite frame
+            let sprite = ROMAN_SPRITES.idle;
+            if (!player.grounded) {
+                sprite = ROMAN_SPRITES.jump;
+            } else {
+                const cycle = [ROMAN_SPRITES.run1, ROMAN_SPRITES.run2, ROMAN_SPRITES.run3, ROMAN_SPRITES.run2];
+                sprite = cycle[Math.floor(player.animFrame) % cycle.length];
+            }
+
+            drawSpriteMatrix(sprite, x, y, flipX, 1);
+        }
+
+        function drawHazards() {
+            // 1. Ground danger indicators for incoming falling rocks!
+            fallingHazards.forEach(h => {
+                const distToGround = Math.max(0, GROUND_Y - h.y);
+                const urgency = 1 - Math.min(1, distToGround / GROUND_Y);
+                const pulse = Math.floor(frameCount / 4) % 2 === 0;
+
+                // Warning shadow / target reticle on the cobblestone road
+                ctx.fillStyle = urgency > 0.65 && pulse ? '#ff2a00' : 'rgba(255, 60, 0, 0.55)';
+                const indicatorW = Math.floor(h.radius * 2 * (0.5 + urgency * 0.6));
+                ctx.fillRect(Math.floor(h.targetX - indicatorW / 2), GROUND_Y - 2, indicatorW, 3);
+
+                // Draw falling volcanic rock or magma fireball
+                const hx = Math.floor(h.x);
+                const hy = Math.floor(h.y);
+                const r = h.radius;
+
+                if (h.isFireball) {
+                    // Glowing magma fireball
+                    ctx.fillStyle = '#ff3d00';
+                    ctx.fillRect(hx - r, hy - r, r * 2, r * 2);
+                    ctx.fillStyle = '#ffae00';
+                    ctx.fillRect(hx - r + 2, hy - r + 2, r * 2 - 4, r * 2 - 4);
+                    ctx.fillStyle = '#fff59d';
+                    ctx.fillRect(hx - 2, hy - 2, 4, 4);
+                } else {
+                    // Jagged volcanic basalt rock
+                    ctx.fillStyle = '#4a3d3b';
+                    ctx.fillRect(hx - r, hy - r + 2, r * 2, r * 2 - 4);
+                    ctx.fillRect(hx - r + 2, hy - r, r * 2 - 4, r * 2);
+                    // Cracks & molten veins
+                    ctx.fillStyle = '#73605d';
+                    ctx.fillRect(hx - r + 2, hy - r + 2, r - 1, r - 1);
+                    ctx.fillStyle = '#ff5722';
+                    ctx.fillRect(hx, hy, 3, 3);
+                }
+            });
+
+            // 2. Ground hazards (rolling boulders & bubbling lava pools)
+            groundHazards.forEach(g => {
+                const gx = Math.floor(g.x);
+                const gy = Math.floor(g.y);
+
+                if (g.type === 'boulder') {
+                    ctx.fillStyle = '#5c4b47';
+                    ctx.fillRect(gx, gy + 2, g.w, g.h - 4);
+                    ctx.fillRect(gx + 2, gy, g.w - 4, g.h);
+                    ctx.fillStyle = '#ff6d00';
+                    const sparkPos = Math.floor(frameCount / 5) % 2 === 0 ? 3 : 7;
+                    ctx.fillRect(gx + sparkPos, gy + 4, 3, 3);
+                } else {
+                    // Bubbling lava fissure on road
+                    ctx.fillStyle = '#d50000';
+                    ctx.fillRect(gx, gy, g.w, g.h);
+                    ctx.fillStyle = '#ffab00';
+                    const bubbleX = gx + 4 + (Math.floor(frameCount / 6) % (g.w - 8));
+                    ctx.fillRect(bubbleX, gy - 2, 4, 3);
+                }
+            });
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+            });
+        }
+
+        function drawHUD() {
+            // Top-left Hearts (Health)
+            for (let i = 0; i < player.maxHp; i++) {
+                const hx = 12 + i * 18;
+                const hy = 12;
+                const alive = i < player.hp;
+                ctx.fillStyle = alive ? '#ff2a3c' : '#3d2228';
+                // 8-bit pixel heart shape
+                ctx.fillRect(hx + 1, hy, 4, 2);
+                ctx.fillRect(hx + 7, hy, 4, 2);
+                ctx.fillRect(hx, hy + 2, 12, 4);
+                ctx.fillRect(hx + 2, hy + 6, 8, 2);
+                ctx.fillRect(hx + 4, hy + 8, 4, 2);
+                if (alive) {
+                    ctx.fillStyle = '#ff9ea8';
+                    ctx.fillRect(hx + 2, hy + 2, 2, 2);
+                }
+            }
+
+            // Score counter next to hearts
+            ctx.fillStyle = '#ffd541';
+            ctx.font = '8px "Press Start 2P"';
+            ctx.fillText(`SCORE:${String(score).padStart(4, '0')}`, 74, 20);
+
+            // Top-right Escape Progress Bar (Vesuvius -> Port Ship)
+            const barW = 150;
+            const barH = 10;
+            const barX = LOGICAL_WIDTH - barW - 16;
+            const barY = 13;
+
+            ctx.fillStyle = '#1a0c12';
+            ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+            ctx.strokeStyle = '#c89d7c';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(barX - 2, barY - 2, barW + 4, barH + 4);
+
+            const progress = Math.min(1, worldDistance / GOAL_DISTANCE);
+            ctx.fillStyle = '#ff6d00';
+            ctx.fillRect(barX, barY, Math.floor(barW * progress), barH);
+
+            // Mini icons on progress bar: Volcano on left, Ship on right
+            ctx.fillStyle = '#ff3d00';
+            ctx.fillRect(barX - 10, barY + 2, 6, 6); // Volcano dot
+            ctx.fillStyle = '#ffd54f';
+            ctx.fillRect(barX + barW + 4, barY + 2, 6, 6); // Ship dot
+
+            // Runner marker on bar
+            const runnerX = barX + Math.floor((barW - 4) * progress);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(runnerX, barY - 2, 4, barH + 4);
+
+            ctx.fillStyle = '#f8e8c8';
+            ctx.font = '7px "Press Start 2P"';
+            const metersLeft = Math.max(0, Math.ceil((GOAL_DISTANCE - worldDistance) / 10));
+            ctx.fillText(`PORT: ${metersLeft}m`, barX, barY + 21);
+        }
+
+        function drawOverlayScreens() {
+            ctx.textAlign = 'center';
+
+            if (gameState === 'TITLE') {
+                ctx.fillStyle = 'rgba(15, 6, 10, 0.76)';
+                ctx.fillRect(36, 38, LOGICAL_WIDTH - 72, LOGICAL_HEIGHT - 76);
+                ctx.strokeStyle = '#ff9e2c';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(36, 38, LOGICAL_WIDTH - 72, LOGICAL_HEIGHT - 76);
+
+                ctx.fillStyle = '#ff9e2c';
+                ctx.font = '16px "Press Start 2P"';
+                ctx.fillText('ESCAPE FROM POMPEII', LOGICAL_WIDTH / 2, 74);
+
+                ctx.fillStyle = '#ff5722';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText('AD 79 - MOUNT VESUVIUS ERUPTS!', LOGICAL_WIDTH / 2, 94);
+
+                ctx.fillStyle = '#f8e8c8';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText('USE ◄ / ► ARROWS TO DODGE & SPRINT', LOGICAL_WIDTH / 2, 122);
+                ctx.fillText('PRESS SPACEBAR TO JUMP OVER LAVA', LOGICAL_WIDTH / 2, 138);
+
+                if (Math.floor(frameCount / 22) % 2 === 0) {
+                    ctx.fillStyle = '#ffd54f';
+                    ctx.font = '10px "Press Start 2P"';
+                    ctx.fillText('PRESS SPACE OR TAP TO RUN', LOGICAL_WIDTH / 2, 182);
+                }
+            } else if (gameState === 'GAMEOVER') {
+                ctx.fillStyle = 'rgba(20, 4, 6, 0.82)';
+                ctx.fillRect(46, 48, LOGICAL_WIDTH - 92, LOGICAL_HEIGHT - 96);
+                ctx.strokeStyle = '#ff2a3c';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(46, 48, LOGICAL_WIDTH - 92, LOGICAL_HEIGHT - 96);
+
+                ctx.fillStyle = '#ff2a3c';
+                ctx.font = '16px "Press Start 2P"';
+                ctx.fillText('BURIED IN ASH!', LOGICAL_WIDTH / 2, 88);
+
+                const pct = Math.floor((worldDistance / GOAL_DISTANCE) * 100);
+                ctx.fillStyle = '#f8e8c8';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText(`PORT PROGRESS: ${pct}%  |  SCORE: ${score}`, LOGICAL_WIDTH / 2, 120);
+
+                if (Math.floor(frameCount / 22) % 2 === 0) {
+                    ctx.fillStyle = '#ffd54f';
+                    ctx.font = '10px "Press Start 2P"';
+                    ctx.fillText('PRESS SPACE OR TAP TO RETRY', LOGICAL_WIDTH / 2, 166);
+                }
+            } else if (gameState === 'WIN') {
+                ctx.fillStyle = 'rgba(10, 22, 36, 0.84)';
+                ctx.fillRect(40, 44, LOGICAL_WIDTH - 80, LOGICAL_HEIGHT - 88);
+                ctx.strokeStyle = '#ffd54f';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(40, 44, LOGICAL_WIDTH - 80, LOGICAL_HEIGHT - 88);
+
+                ctx.fillStyle = '#ffd54f';
+                ctx.font = '15px "Press Start 2P"';
+                ctx.fillText('YOU ESCAPED POMPEII!', LOGICAL_WIDTH / 2, 84);
+
+                ctx.fillStyle = '#80d8ff';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText('SAFE ABOARD THE ROMAN TRIREME!', LOGICAL_WIDTH / 2, 112);
+
+                ctx.fillStyle = '#f8e8c8';
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText(`FINAL SCORE: ${score}  (${player.hp}/${player.maxHp} HEARTS)`, LOGICAL_WIDTH / 2, 136);
+
+                if (Math.floor(frameCount / 22) % 2 === 0) {
+                    ctx.fillStyle = '#a5d6a7';
+                    ctx.font = '10px "Press Start 2P"';
+                    ctx.fillText('PRESS SPACE OR TAP TO PLAY AGAIN', LOGICAL_WIDTH / 2, 176);
+                }
+            }
+
+            ctx.textAlign = 'left';
+        }
+
+        function draw() {
+            ctx.save();
+
+            // Apply screen shake offset
+            if (screenShake > 0) {
+                const dx = (Math.random() - 0.5) * screenShake * 0.8;
+                const dy = (Math.random() - 0.5) * screenShake * 0.8;
+                ctx.translate(Math.floor(dx), Math.floor(dy));
+            }
+
+            drawSkyAndVesuvius();
+            drawCityAndPort();
+            drawHazards();
+            drawRomanPlayer();
+            drawParticles();
+            drawHUD();
+            drawOverlayScreens();
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // MAIN ANIMATION LOOP
+        // ==========================================
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resetGame();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
